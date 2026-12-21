@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<wave_config>
+   <wave_state>
+   </wave_state>
+   <db_ref_list>
+      <db_ref path="tb_top_adcfd_behav.wdb" id="1">
+         <top_modules>
+            <top_module name="glbl" />
+            <top_module name="tb_top_adcfd" />
+         </top_modules>
+      </db_ref>
+   </db_ref_list>
+   <zoom_setting>
+      <ZoomStartTime time="0.000000 us"></ZoomStartTime>
+      <ZoomEndTime time="514.765001 us"></ZoomEndTime>
+      <Cursor1Time time="100.295000 us"></Cursor1Time>
+   </zoom_setting>
+   <column_width_setting>
+      <NameColumnWidth column_width="224"></NameColumnWidth>
+      <ValueColumnWidth column_width="101"></ValueColumnWidth>
+   </column_width_setting>
+   <WVObjectSize size="21" />
+   <wvobject fp_name="/tb_top_adcfd/dut/u_sampler/clk" type="logic">
+      <obj_property name="ElementShortName">clk</obj_property>
+      <obj_property name="ObjectShortName">clk</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_top_adcfd/dut/u_sampler/rst" type="logic">
+      <obj_property name="ElementShortName">rst</obj_property>
+      <obj_property name="ObjectShortName">rst</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_top_adcfd/dut/u_sampler/real_in" type="array">
+      <obj_property name="ElementShortName">real_in[9:0]</obj_property>
+      <obj_property name="ObjectShortName">real_in[9:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_top_adcfd/dut/u_sampler/imag_in" type="array">
+      <obj_property name="ElementShortName">imag_in[9:0]</obj_property>
+      <obj_property name="ObjectShortName">imag_in[9:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_top_adcfd/dut/u_sampler/data_valid" type="logic">
+      <obj_property name="ElementShortName">data_valid</obj_property>
+      <obj_property name="ObjectShortName">data_valid</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_top_adcfd/dut/u_sampler/real_out" type="array">
+      <obj_property name="ElementShortName">real_out[9:0]</obj_property>
+      <obj_property name="ObjectShortName">real_out[9:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_top_adcfd/dut/u_sampler/imag_out" type="array">
+      <obj_property name="ElementShortName">imag_out[9:0]</obj_property>
+      <obj_property name="ObjectShortName">imag_out[9:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_top_adcfd/dut/u_sampler/cp_valid" type="logic">
+      <obj_property name="ElementShortName">cp_valid</obj_property>
+      <obj_property name="ObjectShortName">cp_valid</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_top_adcfd/dut/u_sampler/first_cp" type="logic">
+      <obj_property name="ElementShortName">first_cp</obj_property>
+      <obj_property name="ObjectShortName">first_cp</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_top_adcfd/dut/u_sampler/last_cp" type="logic">
+      <obj_property name="ElementShortName">last_cp</obj_property>
+      <obj_property name="ObjectShortName">last_cp</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_top_adcfd/dut/u_sampler/sym_start" type="logic">
+      <obj_property name="ElementShortName">sym_start</obj_property>
+      <obj_property name="ObjectShortName">sym_start</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_top_adcfd/dut/u_sampler/sym_cnt" type="array">
+      <obj_property name="ElementShortName">sym_cnt[6:0]</obj_property>
+      <obj_property name="ObjectShortName">sym_cnt[6:0]</obj_property>
+      <obj_property name="Radix">UNSIGNEDDECRADIX</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_top_adcfd/dut/u_phase/phi_x_curr" type="array">
+      <obj_property name="ElementShortName">phi_x_curr[7:0]</obj_property>
+      <obj_property name="ObjectShortName">phi_x_curr[7:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_top_adcfd/dut/u_phase/phi_x_delayed" type="array">
+      <obj_property name="ElementShortName">phi_x_delayed[7:0]</obj_property>
+      <obj_property name="ObjectShortName">phi_x_delayed[7:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_top_adcfd/dut/u_phase/phi_alpha" type="array">
+      <obj_property name="ElementShortName">phi_alpha[7:0]</obj_property>
+      <obj_property name="ObjectShortName">phi_alpha[7:0]</obj_property>
+      <obj_property name="Radix">REALRADIX</obj_property>
+      <obj_property name="radix_realType">UNSIGNEDFIXEDPOINTRADIX</obj_property>
+      <obj_property name="radix_fractionWidth">5</obj_property>
+      <obj_property name="radix_otherWidth">0</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_top_adcfd/dut/u_phase/total_phase" type="array">
+      <obj_property name="ElementShortName">total_phase[7:0]</obj_property>
+      <obj_property name="ObjectShortName">total_phase[7:0]</obj_property>
+      <obj_property name="Radix">REALRADIX</obj_property>
+      <obj_property name="radix_realType">SIGNEDFIXEDPOINTRADIX</obj_property>
+      <obj_property name="radix_fractionWidth">5</obj_property>
+      <obj_property name="radix_otherWidth">0</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_top_adcfd/dut/u_uniform_test/in_scp" type="logic">
+      <obj_property name="ElementShortName">in_scp</obj_property>
+      <obj_property name="ObjectShortName">in_scp</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_top_adcfd/dut/u_uniform_test/sector_cnt" type="array">
+      <obj_property name="ElementShortName">sector_cnt[31:0]</obj_property>
+      <obj_property name="ObjectShortName">sector_cnt[31:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_top_adcfd/dut/u_uniform_test/total_cnt" type="array">
+      <obj_property name="ElementShortName">total_cnt[31:0]</obj_property>
+      <obj_property name="ObjectShortName">total_cnt[31:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_top_adcfd/dut/u_uniform_test/detection_result" type="logic">
+      <obj_property name="ElementShortName">detection_result</obj_property>
+      <obj_property name="ObjectShortName">detection_result</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_top_adcfd/dut/u_uniform_test/detection_done" type="logic">
+      <obj_property name="ElementShortName">detection_done</obj_property>
+      <obj_property name="ObjectShortName">detection_done</obj_property>
+   </wvobject>
+</wave_config>

@@ -1,0 +1,588 @@
+\documentclass[10pt,journal]{IEEEtran}
+
+%% ── Packages ────────────────────────────────────────────────────────────────
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{colortbl}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{decorations.pathreplacing}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{microtype}
+\usepackage{cite}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{mdframed}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{float}
+\usepackage{subcaption}
+
+%% ── Colours ─────────────────────────────────────────────────────────────────
+\definecolor{bestgreen}{RGB}{198,239,206}
+\definecolor{worstred}{RGB}{255,199,206}
+\definecolor{midyellow}{RGB}{255,235,156}
+\definecolor{noteblue}{RGB}{214,234,248}
+\definecolor{noteborder}{RGB}{31,97,141}
+
+%% ── Macros ───────────────────────────────────────────────────────────────────
+\newcommand{\best}[1]{\cellcolor{bestgreen}\textit{#1}}
+\newcommand{\worst}[1]{\cellcolor{worstred}#1}
+\newcommand{\midd}[1]{\cellcolor{midyellow}#1}
+\newcommand{\ns}{\,\text{ns}}
+\newcommand{\MHz}{\,\text{MHz}}
+
+%% ── Notation shorthands ──────────────────────────────────────────────────────
+\newcommand{\Xacc}{$\mathcal{X}$-accumulator}
+\newcommand{\Yacc}{$\mathcal{Y}$-accumulator}
+\newcommand{\Zacc}{$\mathcal{Z}$-accumulator}
+\newcommand{\XYZ}{$(\mathcal{X},\mathcal{Y},\mathcal{Z})$}
+
+%% ════════════════════════════════════════════════════════════════════════════
+\begin{document}
+%% ════════════════════════════════════════════════════════════════════════════
+
+
+\title{Angular Domain-Based Cyclostationary Feature Detector for Spectrum Sensing}
+
+\author{\IEEEauthorblockN{Nanda Kishore Yadla}\\
+\IEEEauthorblockA{
+Indian Institute of Technology Mandi\\
+Himachal Pradesh, India\\
+Email: b23497@students.iitmandi.ac.in}
+}
+
+\maketitle
+
+\begin{abstract}
+An optimized hardware implementation for spectrum sensing of OFDM signals using cyclostationary feature-based autocorrelation is presented. The architecture employs selective sampling to restrict CORDIC processing to cyclic-prefix samples, reducing CORDIC invocations significantly lowering computational complexity. A fully pipelined CORDIC unit with 10-stage depth enables single-cycle throughput after an initial fill latency of 13 cycles. A compact distributed RAM with integrated validity tracking improves phase delay storage efficiency. The frequency-offset integrator is optimized by replacing runtime division with a pre-computed constant, enabling single-cycle accumulator updates. MATLAB simulations confirm that SS-ADCFD achieves $P_d = 0.9$ at approximately 3\,dB lower SNR than the baseline ADCFD. Vivado implementation on a Xilinx Artix-7 shows the optimised design uses 714 slice LUTs and 451 registers, with a worst-case timing path of 8.246\,ns, against 520 LUTs and 154 registers for the baseline, confirming improved throughput with moderate area overhead.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Spectrum Sensing, Cognitive Radio, OFDM, Cyclic Prefix, Autocorrelation, Null Hypothesis, Cyclostationarity
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+The rapid growth of wireless communication has made efficient spectrum utilisation a pressing concern. Licensed frequency bands are often underutilised while unlicensed bands suffer from congestion, a paradox that cognitive radio (CR) seeks to resolve \cite{turunen2012correlation}. A cognitive radio is an intelligent, software-defined radio that can sense its electromagnetic environment and dynamically adapt its operating parameters. The fundamental enabling capability of a CR system is spectrum sensing: the ability to detect whether a licensed primary user (PU) is currently occupying a given frequency band, allowing secondary users (SUs) to opportunistically transmit in spectrum holes without causing harmful interference to the primary.
+
+Several sensing paradigms have been studied in the literature. Energy detection is the simplest, requiring no prior knowledge of the primary signal; however, it is highly sensitive to noise power uncertainty and degrades severely at low signal-to-noise ratios \cite{kosunen2013survey}. Matched filter detection offers optimal detection performance but demands exact knowledge of the primary signal's waveform, which is rarely available to a secondary user. Cyclostationary feature detection occupies a middle ground: it exploits the inherent periodicity in the statistical properties of modulated signals without requiring precise knowledge of signal parameters, and is considerably more robust to noise uncertainty than energy detection.
+
+This paper presents two hardware architectures for angular domain cyclostationary feature detection. The baseline isomorphic design, denoted ADCFD, directly maps the algorithm to hardware. The proposed optimised design, denoted SS-ADCFD, introduces three targeted improvements: a selective sampler that forwards only cyclic-prefix samples to the CORDIC unit, a fully pipelined CORDIC that sustains single-cycle throughput, and a reconfigurable deep delay buffer. Both designs are implemented and characterised on a Xilinx Artix-7 FPGA using Vivado.
+
+The remainder of this paper is organised as follows. Section~II provides the theoretical background on OFDM cyclostationarity and the angular domain formulation. Section~III presents the ADCFD algorithm. Section~IV describes the isomorphic ADCFD architecture. Section~V details the proposed SS-ADCFD optimisations. Section~VI analyses the pipeline timing. Section~VII presents simulation and implementation results. Section~VIII concludes the paper.
+
+
+\section{Theoretical Background}
+\subsection{OFDM Signal Structure and Cyclostationary Properties}
+
+Orthogonal Frequency Division Multiplexing (OFDM) is a multicarrier modulation technique that achieves high spectral efficiency by transmitting data across multiple orthogonal subcarriers simultaneously. Each OFDM symbol of length $N_{\mathrm{SYM}} = N_D + N_{CP}$ is formed by appending a cyclic prefix (CP), which is a copy of the last $N_{CP}$ samples of the $N_D$-point IFFT output, to the beginning of the data block. Beyond its role in preventing inter-symbol interference (ISI), this deliberate repetition has a deeper consequence: it introduces a strong autocorrelation at lag $\tau = N_D$, giving the OFDM signal a periodic statistical structure known as cyclostationarity, with cyclic frequency $\alpha = 1/N_{\mathrm{SYM}}$ \cite{turunen2012correlation}. This property persists even at low SNR and forms the basis for reliable signal detection.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\columnwidth]{OFDM.png}
+    \caption{OFDM symbol structure showing the cyclic prefix repetition and the resulting autocorrelation peaks at lag $\tau = N_D$.}
+    \label{fig:ofdm}
+\end{figure}
+
+As illustrated in Fig.~\ref{fig:ofdm}, when $x[n]$ is compared against its delayed version $x[n-\tau]$, the CP of each symbol aligns exactly with the end of the preceding data block, producing distinct correlation peaks at every symbol boundary. This structured periodicity distinguishes OFDM from noise or unstructured signals, and is exploited in the detector described next.
+
+\subsection{Cyclostationary Detection in the Angular Domain}
+
+Exploiting this structure begins with the cyclic autocorrelation function (CAF), which generalises the standard autocorrelation to expose periodicity at cyclic frequency $\alpha$ \cite{kosunen2013survey}:
+\begin{equation}
+    \hat{R}_x(\alpha, \tau) = \frac{1}{N} \sum_{n=0}^{N-1} x[n]\, x^*[n-\tau]\, e^{-j2\pi\alpha n/N}
+\end{equation}
+where the exponential acts as a frequency-selective filter tuned to the OFDM symbol rate. Computing $x[n] \cdot x^*[n-\tau]$ directly requires a complex multiplier, which is costly in hardware. The key simplification comes from moving to the angular domain: writing every sample in polar form $z = |z|e^{j\phi}$, the product becomes
+\begin{equation}
+    x[n] \cdot x^*[n-\tau] = |x[n]|\,|x[n-\tau]|\cdot e^{j\left(\phi_x[n] - \phi_x[n-\tau]\right)}
+\end{equation}
+Since only the phase carries the cyclostationary information, the magnitudes are discarded, reducing the complex multiply to a simple subtraction of two arctangent values computed by a CORDIC unit \cite{volder1959}. The exponential modulator in the CAF contributes an additional deterministic phase ramp $\phi_\alpha[n] = 2\pi\alpha n/N$, so the complete total phase is:
+\begin{equation}
+    \phi_x^{\alpha}[n] = \phi_x[n] - \phi_x[n-\tau] - \phi_\alpha[n]
+\end{equation}
+For CP samples, $\phi_x[n] \approx \phi_x[n-\tau]$, causing the first two terms to cancel and leaving $\phi_x^{\alpha}[n] \approx -\phi_\alpha[n]$, which is confined to a predictable sector of the unit circle. For non-CP samples or noise, $\phi_x^{\alpha}[n]$ is uniformly distributed. This concentration versus uniformity is precisely what the detector measures.
+
+To remove any residual sensitivity to amplitude variations, each sample is normalised to unit magnitude via the spatial sign function $S(x[n]) = x[n]/|x[n]|$, and the final test statistic is:
+\begin{equation}
+    \lambda_S = N \left| \hat{R}_S(\alpha, \tau) \right|^2
+\end{equation}
+where $\hat{R}_S(\alpha, \tau)$ is the CAF evaluated on the normalised samples \cite{turunen2012correlation}. A threshold comparison on $\lambda_S$ then yields the binary detection decision, completing a fully hardware-efficient pipeline that replaces complex multipliers with additions and shifts.
+
+\section{Algorithm}
+
+The ADCFD operates on complex baseband samples $x[n]$, each represented as an in-phase and quadrature (IQ) pair. For every sample, a CORDIC unit computes the instantaneous phase $\phi_x[n] = \arctan(\mathrm{Im}(x[n])/\mathrm{Re}(x[n]))$ without any multipliers \cite{andraka1998}. A circular buffer of depth $N_D$ stores the last $N_D$ phase values, so reading slot $(n \bmod N_D)$ always retrieves the phase from exactly $N_D$ samples ago, giving $\phi_x[n - \tau]$. A simple accumulator adds a fixed step $\Delta\phi_\alpha = 2\pi/N_{\mathrm{SYM}}$ each sample to produce the deterministic ramp $\phi_\alpha[n]$.
+
+\begin{algorithm}[hptb]
+\caption{Angular Domain Cyclostationary Feature Detector (ADCFD)}
+\label{alg:adcfd}
+\begin{algorithmic}[1]
+\Require $x[n]$, $N_{\mathrm{SYM}}$, $N_D$, $N$, $P_{fa}$, $M$
+\Ensure  $\mathcal{H} \in \{H_0, H_1\}$
+
+\State $C_1, C_2, C_3, C_4 \leftarrow 0$;\quad
+       $\Delta\phi_\alpha \leftarrow 2\pi / N_{\mathrm{SYM}}$;\quad
+       $\mathrm{acc} \leftarrow 0$
+\State Compute $T_l$, $T_h$ from $\mathcal{B}(N, 1/M)$ at $P_{fa}$
+
+\For{$n = 0$ \textbf{to} $N-1$}
+    \State $\phi_x[n] \leftarrow \mathrm{CORDIC}\!\left(\mathrm{Re}(x[n]),\,\mathrm{Im}(x[n])\right)$
+    \State $\phi_x[n-\tau] \leftarrow \mathrm{RAM}[n \bmod N_D]$;\quad
+           $\mathrm{RAM}[n \bmod N_D] \leftarrow \phi_x[n]$
+    \State $\mathrm{acc} \leftarrow (\mathrm{acc} + \Delta\phi_\alpha) \bmod 2\pi$
+    \State $\phi_x^{\alpha}[n] \leftarrow \left(\phi_x[n] - \phi_x[n-\tau] - \mathrm{acc}\right) \bmod 2\pi$
+    \State $q \leftarrow \mathrm{MSB}_2(\phi_x^{\alpha}[n])$;\quad $C_q \leftarrow C_q + 1$
+\EndFor
+
+\If{$\exists\, q \in \{1,2,3,4\} : C_q < T_l$ \textbf{or} $C_q > T_h$}
+    \State \Return $H_1$
+\Else
+    \State \Return $H_0$
+\EndIf
+
+\end{algorithmic}
+\end{algorithm}
+
+The three phases are subtracted to form the total phase $\phi_x^{\alpha}[n] = \phi_x[n] - \phi_x[n-\tau] - \phi_\alpha[n]$, which is then wrapped into $[-\pi, \pi)$. The two most significant bits (MSBs) of the fixed-point representation of $\phi_x^{\alpha}[n]$ directly encode which of the four quadrants it falls in, so incrementing the correct sector counter $C_q$ requires no comparator. After all $N$ samples are processed, each counter is compared against the upper and lower thresholds $T_h$ and $T_l$, derived from the binomial distribution $\mathcal{B}(N, 1/M)$ at the target false-alarm probability $P_{fa}$. A counter exceeding either bound indicates a non-uniform phase distribution, and the signal is declared present ($H_1$); otherwise the band is declared empty ($H_0$).
+
+\section{Algorithm to Architecture: ADCFD}
+
+The top-level ADCFD architecture is shown in Fig.~\ref{fig:arch}. A complex
+baseband sample $x[n]$, represented as a 20-bit IQ pair (10 bits each for the
+real and imaginary components), enters the processing pipeline and passes through
+five successive stages before a binary detection decision is produced.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\columnwidth]{arch.png}
+    \caption{Top-level architecture of the ADCFD.}
+    \label{fig:arch}
+\end{figure}
+
+\subsection{Phase Extraction: CORDIC Unit}
+
+The first stage converts each IQ sample into its instantaneous phase $\phi_x[n]$.
+This is performed by a CORDIC processor operating in vectoring mode \cite{volder1959}, whose internal
+structure is illustrated in Fig.~\ref{fig:comb}. The CORDIC accepts the 10-bit real
+part $x_r[n]$ and imaginary part $x_i[n]$ and produces an 8-bit signed phase output.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\columnwidth]{comb.png}
+    \caption{Internal structure of the CORDIC unit showing the pre-stage and eight
+             iterative rotation stages.}
+    \label{fig:comb}
+\end{figure}
+
+A pre-stage first maps the input vector into the right half-plane and handles the
+degenerate case $x_r = 0$, initialising the three accumulators ${x}_0$,
+${y}_0$, and ${z}_0$ accordingly. Eight iterative stages then follow,
+each performing only additions and bit-shifts according to \cite{andraka1998}:
+\begin{align}
+   {x}_{k+1} &= {x}_k + \sigma_k \cdot 2^{-k}\,{y}_k \\
+   {y}_{k+1} &= {y}_k - \sigma_k \cdot 2^{-k}\,{z}_k \\
+    {z}_{k+1} &= {z}_k - \sigma_k \cdot \arctan(2^{-k})
+\end{align}
+where $\sigma_k = \mathrm{sign}({y}_k)$. After eight iterations
+$\mathcal{Z}_8 \approx \phi_x[n]$, encoded as a signed 8-bit integer in which
+128~LSB corresponds to $180^\circ$.
+
+\subsection{Phase Delay Buffer}
+
+The 8-bit phase $\phi_x[n]$ enters a circular delay buffer of depth $N_D$. On each
+clock cycle the current phase is written into the buffer while the value stored $N_D$
+positions earlier is simultaneously read out, yielding the delayed phase
+$\phi_x[n-\tau]$ with $\tau = N_D$. Both $\phi_x[n]$ and $\phi_x[n-\tau]$ are
+therefore available at the same cycle, as indicated by the two 8-bit outputs leaving
+the delay memory block in Fig.~\ref{fig:arch}.
+
+\subsection{Phase Ramp Integrator}
+
+In parallel, a dedicated accumulator generates the deterministic phase ramp
+$\phi_\alpha[n]$. At every sample it adds a fixed increment
+$\Delta\phi_\alpha = 2\pi / N_{\mathrm{SYM}}$ to a 32-bit register and outputs the
+upper 8 bits as the current ramp value. The $z^{-1}$ block in Fig.~\ref{fig:arch}
+represents this unit-delay feedback, which produces $\phi_\alpha[n]$ without
+requiring any multiplier.
+
+\subsection{Total Phase Computation}
+
+The three 8-bit values $\phi_x[n]$, $\phi_x[n-\tau]$, and $\phi_\alpha[n]$ are fed
+into a subtractor that computes:
+\begin{equation}
+    \phi_x^{\alpha}[n] = \phi_x[n] - \phi_x[n-\tau] - \phi_\alpha[n].
+\end{equation}
+The result is computed in 10-bit precision to prevent overflow, then wrapped back into
+the range $[-\pi,\pi)$ and truncated to 8 bits, producing the total phase
+$\phi_x^{\alpha}[n]$ shown in Fig.~\ref{fig:arch}.
+
+\subsection{Distribution Test and Decision}
+
+The two most-significant bits of $\phi_x^{\alpha}[n]$ directly encode which of the
+four quadrants $\{S_1, S_2, S_3, S_4\}$ the phase falls in, so a simple bit-select
+replaces four comparators. A dedicated counter for each quadrant is incremented on
+every valid sample. After $N$ samples have been processed, the counter for the target
+sector is compared against the precomputed threshold $\eta_{\mathrm{HP}}$ derived
+from $\mathcal{B}(N,1/4)$ at the target $P_{\mathrm{fa}}$. If the count exceeds
+$\eta_{\mathrm{HP}}$, the phase distribution is declared non-uniform and the detector
+outputs $H_1$ (signal present); otherwise it outputs $H_0$ (noise only).
+
+
+%==============================================================================
+\section{Proposed Optimized Architecture: SS-ADCFD}
+%==============================================================================
+
+This is Selective Sampling Angular Domain Cyclostationery Feature Detector (SS-ADCFD). The complete optimised detector pipeline is illustrated in Fig.~\ref{fig:optimized}.
+It retains the same five algorithmic stages as the isomorphic baseline but introduces
+three targeted architectural optimisations: a front-end selective sampler that
+suppresses irrelevant samples before they reach the phase estimator; a fully pipelined
+CORDIC replacing the blocking combinational design; and a deep reconfigurable delay
+buffer in place of the fixed-depth isomorphic buffer. The remaining blocks are
+carried over structurally unchanged and are therefore not discussed further below.
+
+\begin{figure}[hptb]
+    \centering
+    \includegraphics[width=\columnwidth]{optimized.png}
+    \caption{Proposed optimised Architecture: SS-ADCFD.}
+    \label{fig:optimized}
+\end{figure}
+
+\subsection{Selective Sampler}
+
+The isomorphic baseline offers every incoming IQ sample to the CORDIC regardless of
+its position within the OFDM symbol, wasting compute cycles on data-bearing
+subcarrier samples that carry no useful phase information for the detector. The
+optimised design inserts a selective sampler ahead of the phase estimator that
+partitions the incoming stream into cyclic symbol windows of length
+$N_{\mathrm{SYM}} = N_{\mathrm{CP}} + N_D$ using a modulo counter. Only the first
+$N_{\mathrm{CP}}$ samples (\textit{leading-CP}) and the last $N_{\mathrm{CP}}$
+samples (\textit{trailing-CP}) of each window, which are the two copies of the cyclic prefix,
+are forwarded downstream; all other samples are gated to zero and never offered to
+the phase estimator. Three one-bit strobes (\textit{window-start},
+\textit{leading-CP}, and \textit{trailing-CP}) are generated combinationally from the
+counter value and registered on the same clock edge as the output samples, ensuring
+zero skew between data and control throughout the subsequent pipeline.
+
+\subsection{Phase Estimator: CORDIC}
+
+\begin{figure}[hptb]
+    \centering
+    \includegraphics[width=\columnwidth]{pipelined.png}
+    \caption{Fully pipelined CORDIC phase estimator.}
+    \label{fig:pipe}
+\end{figure}
+
+Both designs use a CORDIC processor to compute $\phi_x[n] = \arctan(x_i[n]/x_r[n])$,
+but the two implementations differ fundamentally in microarchitecture. Three candidate
+architectures were evaluated.
+
+\subsubsection{Unrolled Combinational (Isomorphic Baseline)}
+The isomorphic design instantiates all eight micro-rotation stages as a single
+unbroken combinational chain with a two-register wrapper: the input IQ pair is latched
+on a \textit{start} pulse, the combinational kernel evaluates across all eight stages
+in the following cycle, and the result is captured in an output register one cycle
+later, giving a fixed two-cycle latency with a \textit{done} strobe on completion. A
+handshake controller must hold off new samples until \textit{done} asserts, limiting
+throughput to one result every two clock cycles, while the eight-stage combinational
+chain sets a hard ceiling on the achievable clock frequency.
+
+\subsubsection{Iterative FSM}
+A single shared datapath is time-multiplexed across all eight rotations under a
+four-state Moore FSM (Fig.~\ref{fig:fsm}): \textit{IDLE} latches the input on start;
+\textit{LOAD} seeds the accumulators; \textit{COMPUTE} executes one micro-rotation
+per clock for eight consecutive cycles, selecting the shift amount and
+$\arctan(2^{-k})$ LUT entry via a stage counter (Fig.~\ref{fig:iter}); and
+\textit{FINISH} transfers $\mathcal{Z}_8$ to the output register and asserts
+completion. The critical path is confined to a single stage, permitting a higher clock
+frequency than the unrolled design, but throughput is limited to one result per ten
+cycles.
+
+\begin{figure}[hptb]
+    \centering
+    \begin{subfigure}[b]{0.45\columnwidth}
+        \centering
+        \includegraphics[width=\linewidth]{FSM.png}
+        \caption{FSM control path.}
+        \label{fig:fsm}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.45\columnwidth}
+        \centering
+        \includegraphics[width=\linewidth]{iter.png}
+        \caption{Shared datapath.}
+        \label{fig:iter}
+    \end{subfigure}
+    \caption{Iterative FSM architecture: Moore controller and shared CORDIC datapath.}
+    \label{fig:combined}
+\end{figure}
+
+\subsubsection{Fully Pipelined (Optimised Design)}
+The selected architecture, shown in Fig.~\ref{fig:pipe}, retains the full unrolled
+stage replication of the combinational baseline but inserts a register cutset between
+every adjacent stage pair, forming a ten-stage pipeline. The pre-stage folds inputs
+into the right half-plane via sign-bit multiplexers, seeding $\mathcal{Z}_0$ with
+$\pm\pi$ for second- and third-quadrant inputs and resolving the degenerate case
+$x_r = 0$ explicitly. Each subsequent stage performs one shift-and-add
+micro-rotation, with $2^{-i}$ scaling realised as a hardwired arithmetic right-shift
+and the $\arctan(2^{-i})$ correction added or subtracted according to
+$\mathrm{sign}(\mathcal{Y}_i)$ \cite{andraka1998}. The cutsets confine the combinational critical path
+to one stage, matching the iterative FSM's clock frequency, while the pipeline
+sustains one-result-per-cycle throughput once the fill latency has elapsed. A one-bit
+validity token accompanies the accumulator triplet $(\mathcal{X}, \mathcal{Y},
+\mathcal{Z})$ through every cutset, providing a streaming handshake with no stall
+logic. The angle accumulator is maintained at 9-bit internal precision to prevent
+intermediate overflow, clipped to 8 bits at the output.
+
+The three architectures are compared in Table~\ref{tab:comparison}. Since modern FPGAs
+provide abundant flip-flop resources, the pipeline register overhead is negligible,
+and the sustained single-cycle throughput is essential for continuous streaming.
+Accordingly, the fully pipelined design is adopted.
+
+\begin{table}[hptb]
+    \centering
+    \caption{Comparison of the three evaluated CORDIC architectures.}
+    \label{tab:comparison}
+    \begin{tabular}{lccc}
+        \hline
+        \textbf{Metric} & \textbf{Unrolled} & \textbf{Iterative} & \textbf{Pipelined} \\
+        \hline
+        Critical path    & 8 stages   & 1 stage      & 1 stage    \\
+        Latency (cycles) & 2          & 10           & 10         \\
+        Throughput       & 1/2 cycles & 1/10 cycles  & 1/cycle    \\
+        Relative area    & Highest    & Lowest       & Medium     \\
+        \hline
+    \end{tabular}
+\end{table}
+
+\subsection{Phase Delay Buffer}
+
+The isomorphic delay buffer is a shallow distributed-RAM circular buffer sized
+exactly to the cyclic-prefix span, fixed at synthesis time. The optimised design
+replaces this with a deep block-RAM buffer whose delay length is programmable at
+runtime, accommodating different subcarrier spacings and symbol structures without
+re-synthesis. The read pointer trails the write pointer by the configured delay,
+both wrapping modulo the buffer depth. An additional output register stage
+synchronises the delayed phase $\phi_x[n-\tau]$ with the current-cycle phase
+$\phi_x[n]$, ensuring both arrive at the Total Phase Computer on the same clock edge
+for temporally consistent subtraction.
+
+
+
+\section{Pipeline Timing Analysis}
+
+Fig.~\ref{fig:timing} traces the pipeline from raw IQ input to final detection
+decision. The raw stream $x[n]$ spans $N_S$ samples; after selective sampling, valid
+IQ bursts of width $N_{\mathrm{CP}}$ appear at the CORDIC input separated by silent
+intervals of width $N_D$, one burst per OFDM symbol. The first valid phase estimate
+$\phi_x[n]$ emerges $N_P + 5$ cycles after the first input sample, where the $+5$
+overhead beyond the $N_P = 8$ CORDIC rotation stages accounts for four unavoidable
+pipeline register boundaries: the selective sampler output register ($+1$), the
+CORDIC input latch and output register that wrap the combinational kernel ($+2$), and
+the top-level re-registration of the CORDIC output before it enters the phase
+differencing logic ($+1$), plus the registered output of the total phase computation
+block ($+1$).
+
+\begin{figure}[hptb]
+    \centering
+    \includegraphics[width=\columnwidth]{timingdiagram.png}
+    \caption{End-to-end pipeline timing diagram of the SS-ADCFD.}
+    \label{fig:timing}
+\end{figure}
+
+The delayed phase $\phi_x[n-\tau]$ becomes valid $\tau$ cycles later,
+once the circular delay buffer has absorbed exactly $\tau$ write events, so the first
+valid residual phase $\phi_x^\alpha[n]$ is available at cycle $N_P + 5 + \tau$ from
+the start of the observation window. The frequency offset ramp $\phi_\alpha[n]$ is
+accumulated in parallel from the very first accepted sample and therefore lies on no
+critical path. Once valid residual phase tokens arrive, the sector classifier and
+total counter increment every cycle for the remainder of the observation window; since
+both read and write pointers of the delay buffer advance together, the $\tau$-cycle
+head start cancels and the counters run for exactly $N_S - \tau$ additional cycles
+after the initial fill, giving a total accumulation span of $N_S$ phase measurements.
+The detection decision is therefore latched at cycle $N_P + 5 + \tau + N_S - \tau =
+N_P + 5 + N_S$, consistent with the annotation at the bottom of
+Fig.~\ref{fig:timing}.
+%==============================================================================
+\section{Results}
+%==============================================================================
+
+\subsection{Simulation Parameters}
+
+Both architectures were first validated in MATLAB and then implemented on a Xilinx
+Artix-7 using Vivado 2024.1~\cite{xilinx2023}. For MATLAB
+performance evaluation the parameters were $N_D = 8192$, $N_{CP} = 1024$,
+$N_{\mathrm{SYM}} = 9216$, and $N_{SS} = 4096$ selective samples. With $M = 4$
+sectors and $P_{fa} = 0.05$, the threshold from $\mathcal{B}(N_{SS},1/4)$ is
+$\eta_{HP} = 1074$. For Vivado RTL simulation a scaled-down set was used:
+$N_D = 64$, $N_{CP} = 16$, $N_{\mathrm{SYM}} = 80$, $N_{SS} = 320$, and
+$N_S = 25600$, preserving the ratio $N_D/N_{CP} = 4$ that governs the selective
+sampler duty cycle.
+
+\subsection{Selective Sampling Verification}
+
+Fig.~\ref{fig:ss_plot} shows the raw OFDM stream (top) and the selectively sampled
+output (bottom). The sampler forwards only the leading and trailing $N_{CP} = 1024$
+CP bursts per symbol, suppressing the $N_D = 8192$ data samples entirely.
+This reduces CORDIC invocations per symbol from $N_{\mathrm{SYM}} = 9216$ to
+$2N_{CP} = 2048$, a factor-of-4.5 reduction in phase-estimation workload.
+
+\begin{figure}[hptb]
+    \centering
+    \includegraphics[width=\columnwidth]{ss.png}
+    \caption{Selective sampling: (top) raw OFDM magnitude $|x[n]|$; (bottom)
+             sampled output $|x_{ss}[n]|$ retaining only leading and trailing
+             CP bursts.}
+    \label{fig:ss_plot}
+\end{figure}
+
+\subsection{Phase Distribution}
+
+Fig.~\ref{fig:polar} shows the polar histogram of $\phi_x^{\alpha}[n]$ under $H_1$.
+The distribution is nearly uniform across all $360^\circ$, with a slight
+concentration near $0^\circ$ from residual CP-phase correlation. This near-uniform
+spread under signal-present conditions validates the four-sector uniformity test as
+the detection statistic.
+
+\begin{figure}[hptb]
+    \centering
+    \includegraphics[width=\columnwidth]{polar.png}
+    \caption{Polar histogram of residual phase $\phi_x^{\alpha}[n]$ under $H_1$,
+             showing near-uniform distribution with mild concentration at $0^\circ$.}
+    \label{fig:polar}
+\end{figure}
+
+\subsection{Detection Performance}
+
+Fig.~\ref{fig:pd_snr} compares $P_d$ vs.\ SNR for both detectors at $P_{fa} = 0.05$.
+SS-ADCFD reaches $P_d = 0.9$ at $-12$\,dB while ADCFD requires $-9$\,dB, a 3\,dB
+gain from restricting the test statistic to CP-only samples. Both saturate at
+$P_d = 1.0$ above $-8$\,dB.
+
+\begin{figure}[hptb]
+    \centering
+    \includegraphics[width=\columnwidth]{pd_snr.png}
+    \caption{$P_d$ vs.\ SNR for SS-ADCFD and ADCFD at $P_{fa} = 0.05$.}
+    \label{fig:pd_snr}
+\end{figure}
+
+\subsection{FPGA Implementation Results}
+
+Tables~\ref{tab:util}--\ref{tab:summary} report resource utilisation, timing, power,
+and a consolidated comparison for both designs.
+\begin{table}[hptb]
+    \centering
+    \caption{Per-module resource utilisation (Xilinx Artix-7, xc7a100t).}
+    \label{tab:util}
+    \setlength{\tabcolsep}{3.5pt}
+    \begin{tabular}{llrrrr}
+        \hline
+        \textbf{Design} & \textbf{Module} & \textbf{LUTs} & \textbf{Regs}
+            & \textbf{LUT-M} & \textbf{IOBs} \\
+        \hline
+        \multirow{7}{*}{ADCFD}
+            & \textbf{Top (total)}    & 520 & 154 & 12 & 27 \\
+            & CORDIC                  & 395 &   0 &  0 &  0 \\
+            & Phase Delay Buffer      &  42 &  30 & 12 &  0 \\
+            & Phase Integrator        &  11 &  24 &  0 &  0 \\
+            & Total Phase Computer    &   2 &   2 &  0 &  0 \\
+            & Sample Counter          &  50 &  33 &  0 &  0 \\
+            & Sector Counter          &  17 &  32 &  0 &  0 \\
+        \hline
+        \multirow{7}{*}{SS-ADCFD}
+            & \textbf{Top (total)}    & 714 & 451 & 19 & 90 \\
+            & CORDIC (pipelined)      & 541 & 245 &  0 &  0 \\
+            & Phase Delay Buffer      &  23 &   6 &  9 &  0 \\
+            & Phase Integrator        &  77 &  38 &  0 &  0 \\
+            & Total Phase Computer    &   8 &   3 &  0 &  0 \\
+            & Selective Sampler       &  17 &  30 &  0 &  0 \\
+            & Uniformity Test         &  31 &  66 &  0 &  0 \\
+        \hline
+    \end{tabular}
+\end{table}
+ 
+\begin{table}[hptb]
+    \centering
+    \caption{Summary comparison: ADCFD vs.\ SS-ADCFD.}
+    \label{tab:summary}
+    \setlength{\tabcolsep}{5pt}
+    \begin{tabular}{lcc}
+        \hline
+        \textbf{Metric} & \textbf{ADCFD} & \textbf{SS-ADCFD} \\
+        \hline
+        Slice LUTs                    & 520        & 714        \\
+        Slice Registers               & 154        & 451        \\
+        LUT-RAM                       &  12        &  19        \\
+        Bonded IOBs                   &  27        &  90        \\
+        Worst-case path (ns)          & 28.517     & 8.246      \\
+        \quad Logic delay (ns)        & 6.546      & 4.642      \\
+        \quad Net delay (ns)          & 21.971     & 3.604      \\
+        Total on-chip power (W)       & 11.673     & 11.488     \\
+        CORDIC throughput             & 1/2 cycles & 1/cycle    \\
+        SNR at $P_d{=}0.9$ (dB)      & $-9$       & $-12$      \\
+        \hline
+    \end{tabular}
+\end{table}
+ 
+The SS-ADCFD LUT count rises 37\% (520 to 714) and register count 2.9$\times$
+(154 to 451), both driven by the 10-stage pipelined CORDIC. On timing, the
+unoptimised ADCFD has its critical paths in the input sample registers driving the
+Phase Delay Buffer RAM (fanout 69, 25--26 logic levels), with the long block-RAM
+routing dominating at a net delay of 21.971\,ns and a worst-case total of 28.517\,ns.
+The pipelined SS-ADCFD reduces this significantly: the bottleneck shifts to the Phase
+Integrator accumulator (fanout 38, 19--21 levels, net delay 3.604\,ns), giving a
+worst-case path of only 8.246\,ns, a 3.5$\times$ improvement in critical-path delay.
+Both designs operate in unconstrained mode (infinite slack); the delay figures reflect
+raw combinational depth. Dynamic power falls marginally from 10.926\,W to 10.741\,W
+as the selective sampler suppresses CORDIC switching activity for
+$N_D/N_{\mathrm{SYM}} \approx 88\%$ of each symbol period.
+
+\section{Conclusion}
+
+This paper presented the design, optimisation, and hardware implementation of an
+angular domain cyclostationary feature detector for OFDM spectrum sensing in cognitive
+radio applications. Starting from the theoretical observation that the cyclostationary
+signature of the OFDM cyclic prefix manifests as a phase concentration in the angular
+domain \cite{turunen2012correlation}, two Verilog RTL architectures were developed and
+characterised on a Xilinx Artix-7 FPGA.
+
+\begin{thebibliography}{1}
+
+\bibitem{bouhdjeur2022}
+A.~Bouhdjeur, M.~S. Azzaz, D.~Teguig, C.~Tanougast, and A.~Maali,
+``An optimised hardware architecture of the angular-domain cyclostationary
+detector for cognitive radio communications,''
+\textit{Integration, the VLSI Journal}, vol.~87, pp.~111--121, Jul.\ 2022.
+
+\bibitem{turunen2012correlation}
+
+
+V. Turunen, M. Kosunen, M. V\"a\"ar\"akangas, and J. Ryyn\"anen, ``Correlation-based detection of OFDM signals in the angular domain,'' \textit{IEEE Trans. Veh. Technol.}, vol. 61, no. 3, pp. 951--958, Mar. 2012.
+
+\bibitem{kosunen2013survey}
+M. Kosunen, V. Turunen, K. Kokkinen, and J. Ryynanen, ``Survey and analysis of cyclostationary signal detector implementations on FPGA,'' \textit{IEEE J. Emerg. Sel. Topics Circuits Syst.}, vol. 3, no. 4, pp. 541--551, Dec. 2013.
+
+\bibitem{volder1959}
+J.~E. Volder, ``The CORDIC trigonometric computing technique,''
+\textit{IRE Trans.\ Electron.\ Comput.}, vol.~EC-8, no.~3,
+pp.~330--334, Sep.~1959.
+
+\bibitem{andraka1998}
+R.~Andraka, ``A survey of CORDIC algorithms for FPGA based computers,''
+in \textit{Proc.\ ACM/SIGDA Int.\ Symp.\ Field Programmable Gate Arrays},
+Monterey, CA, Feb.~1998, pp.~191--200.
+
+\bibitem{xilinx2023}
+Xilinx Inc., \textit{Vivado Design Suite User Guide: Implementation},
+UG904, v2024.1, San Jose, CA, 2024.
+
+\end{thebibliography}
+
+\end{document}
